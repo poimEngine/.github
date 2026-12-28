@@ -37,9 +37,7 @@ def desired_rules(name):
         }
     checks = ["Beta branch policy"]
     if name == "poimen":
-        checks += ["CI / required", "Linux build (x86_64-unknown-linux-gnu)",
-                   "Linux build (x86_64-unknown-linux-musl)", "Network feature tests",
-                   "Rust dependency policy"]
+        checks = ["CI / required"]
     if name == "poimen-app":
         checks.append("Desktop checks")
 
@@ -53,7 +51,9 @@ def desired_rules(name):
               {"type": "pull_request", "parameters": shared_review}, check_rule(checks, True)]
     verification = ["Repository checks"]
     if name == "poimen":
-        verification.append("macOS arm64")
+        verification += ["macOS arm64", "Beta branch policy", "Linux build (x86_64-unknown-linux-gnu)",
+                         "Linux build (x86_64-unknown-linux-musl)", "Network feature tests",
+                         "Rust dependency policy"]
     rules = [
         ("Reviewed beta branches", "branch", refs, branch),
         ("Repository verification", "branch", refs, [check_rule(verification, False)]),
