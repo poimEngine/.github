@@ -19,17 +19,51 @@ def api(path, payload=None):
 
 
 def desired_rules(name):
-    review = {"type": "pull_request", "parameters": {
-        "required_approving_review_count": 1, "dismiss_stale_reviews_on_push": True,
-        "require_code_owner_review": True, "require_last_push_approval": True,
-        "required_review_thread_resolution": True}}
-    branch = [{"type": "non_fast_forward"}, {"type": "deletion"}, review]
+    refs = ["refs/heads/main", "refs/heads/staging"]
+    production_review = {
+        "required_approving_review_count": 1,
+        "dismiss_stale_reviews_on_push": True,
+        "require_code_owner_review": True,
+        "require_last_push_approval": True,
+        "required_review_thread_resolution": True,
+        "allowed_merge_methods": ["merge"],
+    }
+    shared_review = dict(production_review)
     if name == "poimen":
-        branch.append({"type":"required_status_checks", "parameters":{
-            "strict_required_status_checks_policy": True,
-            "required_status_checks":[{"context":"CI / required","integration_id":15368}]}})
-    return [("Reviewed beta branches", "branch", ["refs/heads/main", "refs/heads/staging"], branch),
-            ("Immutable beta tags", "tag", ["refs/tags/v*-beta.*"], [{"type":"update"},{"type":"deletion"}])]
+        # Core maintains a separate main-only reviewer rule.
+        shared_review = {
+            "required_approving_review_count": 0,
+            "required_review_thread_resolution": True,
+        }
+    checks = ["Beta branch policy"]
+    if name == "poimen":
+        checks += ["CI / required", "Linux build (x86_64-unknown-linux-gnu)",
+                   "Linux build (x86_64-unknown-linux-musl)", "Network feature tests",
+                   "Rust dependency policy"]
+    if name == "poimen-app":
+        checks.append("Desktop checks")
+
+    def check_rule(names, strict):
+        return {"type": "required_status_checks", "parameters": {
+            "strict_required_status_checks_policy": strict,
+            "required_status_checks": [{"context": check, "integration_id": 15368}
+                                       for check in names]}}
+
+    branch = [{"type": "non_fast_forward"}, {"type": "deletion"},
+              {"type": "pull_request", "parameters": shared_review}, check_rule(checks, True)]
+    verification = ["Repository checks"]
+    if name == "poimen":
+        verification.append("macOS arm64")
+    rules = [
+        ("Reviewed beta branches", "branch", refs, branch),
+        ("Repository verification", "branch", refs, [check_rule(verification, False)]),
+        ("Immutable beta tags", "tag", ["refs/tags/v*-beta.*"],
+         [{"type": "update"}, {"type": "deletion"}]),
+    ]
+    if name == "poimen":
+        rules.append(("Independent production review", "branch", ["refs/heads/main"],
+                      [{"type": "pull_request", "parameters": production_review}]))
+    return rules
 
 
 def reconcile(name, apply):
